@@ -1,3 +1,7 @@
+#include <pl/ModMenu.hpp>
+#include <chrono>
+#include <thread>
+#include <vector>
 #include "mod/MyMod.h"
 
 #include <filesystem>
@@ -50,7 +54,39 @@ bool ClangeMeMod::enable() {
         self.getLogger().info("clange_me is disabled by config");
         return true;
     }
-
+    constexpr const char *ModuleId = "levicinema.screen";
+    std::vector<unsigned char> px(320 * 180 * 4);
+    for (int y = 0; y < 180; ++y) {
+        for (int x = 0; x < 320; ++x) {
+            auto i = (y * 320 + x) * 4;
+            px[i] = static_cast<unsigned char>(x * 255 / 319);
+            px[i + 1] = static_cast<unsigned char>(y * 255 / 179);
+            px[i + 2] = 128;
+            px[i + 3] = 255;
+        }
+    }
+    bool imgOk = pl::modmenu::registerImage("levicinema.test", px, 320, 180);
+    bool modOk = pl::modmenu::ModuleBuilder(ModuleId, "Levi Cinema")
+                     .modId(self.getId())
+                     .defaultEnabled(true)
+                     .registerModule();
+    pl::modmenu::DrawCommand cmd;
+    cmd.type = pl::modmenu::DrawCommandType::Image;
+    cmd.x = 20.0f;
+    cmd.y = 20.0f;
+    cmd.w = 320.0f;
+    cmd.h = 180.0f;
+    cmd.imageId = "levicinema.test";
+    auto submit = [ModuleId, cmd] {
+        pl::modmenu::submitDrawCommands(ModuleId, {cmd});
+    };
+    submit();
+    std::thread([submit] {
+        std::this_thread::sleep_for(std::chrono::seconds(3));
+        submit();
+    }).detach();
+    self.getLogger().info("LeviCinema test: image={} module={}", imgOk, modOk);
+    return true;
     self.getLogger().info("Config message: {}", mConfig.message);
     return true;
 }
