@@ -68,7 +68,7 @@ bool ClangeMeMod::enable() {
     bool imgOk = pl::modmenu::registerImage("levicinema.test", px, 320, 180);
     bool modOk = pl::modmenu::ModuleBuilder(ModuleId, "Levi Cinema")
                      .modId(self.getId())
-                     .defaultEnabled(true)
+    bool imgOk = true; paste pannu
                      .registerModule();
     pl::modmenu::DrawCommand cmd;
     cmd.type = pl::modmenu::DrawCommandType::Image;
