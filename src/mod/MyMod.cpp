@@ -82,10 +82,11 @@ bool ClangeMeMod::enable() {
     pl::modmenu::submitDrawCommands(ModuleId, cmds);
     };
     submit();
-    std::thread([submit] {
+    std::thread([submit] { while (true){
+
         std::this_thread::sleep_for(std::chrono::seconds(3));
         submit();
-    }).detach();
+    } }).detach();
     self.getLogger().info("LeviCinema test: image={} module={}", imgOk, modOk);
     return true;
     self.getLogger().info("Config message: {}", mConfig.message);
