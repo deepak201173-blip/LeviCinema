@@ -248,3 +248,28 @@ FeedResult feedInput(Track &track, bool &inputEos) {
     A.extractorAdvance(track.extractor);
     return FeedResult::Fed;
 }
+ack.extractor) >= 0) {
+            A.codecQueueInput(track.codec, slot, 0, 0, 0, 0);
+            return FeedResult::Fatal;
+        }
+        const media_status_t result = A.codecQueueInput(
+            track.codec, slot, 0, 0, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM);
+        if (result != AMEDIA_OK) return FeedResult::Fatal;
+        inputEos = true;
+        return FeedResult::EndOfStream;
+    }
+    if (static_cast<size_t>(sampleSize) > capacity) {
+        A.codecQueueInput(track.codec, slot, 0, 0, 0, 0);
+        return FeedResult::Fatal;
+    }
+
+    int64_t pts = A.extractorGetSampleTime(track.extractor);
+    if (pts < 0) pts = 0;
+    const media_status_t queued = A.codecQueueInput(
+        track.codec, slot, 0, static_cast<size_t>(sampleSize),
+        static_cast<uint64_t>(pts), 0);
+    if (queued != AMEDIA_OK) return FeedResult::Fatal;
+
+    A.extractorAdvance(track.extractor);
+    return FeedResult::Fed;
+}
