@@ -78,7 +78,8 @@ bool ClangeMeMod::enable() {
     cmd.h = 180.0f;
     cmd.imageId = "levicinema.test";
     auto submit = [ModuleId, cmd] {
-        pl::modmenu::submitDrawCommands(ModuleId, {cmd});
+            const pl::modmenu::DrawCommand cmds[] = {cmd};
+        pl::modmenu::submitDrawCommands(ModuleId, cmds);
     };
     submit();
     std::thread([submit] {
