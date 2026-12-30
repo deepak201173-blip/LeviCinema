@@ -244,8 +244,10 @@ struct Api {
     decltype(&AAudioStream_requestPause) audioPause = nullptr;
     decltype(&AAudioStream_requestFlush) audioFlush = nullptr;
     decltype(&AAudioStream_write) audioWrite = nullptr;
-    decltype(&AAudioStream_getFramesRead) audioGetFramesRead = nullptr;
-    decltype(&AAudioStream_getFramesWritten) audioGetFramesWritten = nullptr;
+    // Use explicit ABI-compatible pointer types so this still compiles with
+    // older NDK headers that do not declare the API-26 frame-counter helpers.
+    int64_t (*audioGetFramesRead)(AAudioStream *) = nullptr;
+    int64_t (*audioGetFramesWritten)(AAudioStream *) = nullptr;
     decltype(&AAudioStream_setBufferSizeInFrames) audioSetBufferSize = nullptr;
     decltype(&AAudioStream_close) audioClose = nullptr;
 };
@@ -487,11 +489,7 @@ FeedResult feedInput(Track &track, bool &inputEos) {
     return FeedResult::Fed;
 }
 
-uint8_t clampByte(int value) {
-    return static_cast<uint8_t>(std::max(0, std::min(255, value)));
-}
-
-bool safeMultiply(size_t a, stream_setBufferSizeInFrames");
+tream_setBufferSizeInFrames");
         LOAD(audioClose, audio, "AAudioStream_close");
 #undef LOAD
         gApiOk = A.extractorNew && A.extractorSetDataSource && A.codecCreate &&
