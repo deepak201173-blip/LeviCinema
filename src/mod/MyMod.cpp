@@ -1,109 +1,96 @@
 #include <pl/ModMenu.hpp>
+#include <algorithm>
+#include <atomic>
 #include <chrono>
+#include <cstdint>
+#include <cstring>
+#include <dlfcn.h>
+#include <filesystem>
+#include <mutex>
+#include <string>
 #include <thread>
+#include <unordered_map>
 #include <vector>
 #include "mod/MyMod.h"
-
-#include <filesystem>
-
 #include <pl/Mod.hpp>
+#include <media/NdkMediaCodec.h>
+#include <media/NdkMediaExtractor.h>
+#include <media/NdkMediaFormat.h>
+#include <aaudio/AAudio.h>
 
 namespace clange_me {
+namespace {
 
-ClangeMeMod &ClangeMeMod::instance() {
-    static ClangeMeMod instance;
-    return instance;
+constexpr const char *kModuleId = "levicinema.screen";
+constexpr const char *kImageId = "levicinema.movie";
+constexpr int kScreenW = 320;
+constexpr int kScreenH = 180;
+
+std::atomic<bool> gPlaying{false};
+std::atomic<bool> gVisible{true};
+std::atomic<bool> gStarted{false};
+std::atomic<int64_t> gBasePosUs{0};
+std::atomic<int64_t> gBaseTimeMs{0};
+std::atomic<int64_t> gDurationUs{0};
+std::atomic<int64_t> gSeekTargetUs{0};
+std::atomic<int> gSeekGen{0};
+std::mutex gClockMutex;
+
+int64_t nowMs() {
+    return std::chrono::duration_cast<std::chrono::milliseconds>(
+               std::chrono::steady_clock::now().time_since_epoch())
+        .count();
 }
 
-ClangeMeMod::ClangeMeMod() : mSelf(*ll::mod::NativeMod::current()) {}
-
-bool ClangeMeMod::load() {
-    auto &self = getSelf();
-    self.getLogger().debug("Loading...");
-
-    std::error_code ec;
-    std::filesystem::create_directories(self.getDataDir(), ec);
-    if (ec) {
-        self.getLogger().error("Failed to create data directory {}: {}", self.getDataDir().string(),
-                               ec.message());
-        return false;
-    }
-
-    std::filesystem::create_directories(self.getConfigDir(), ec);
-    if (ec) {
-        self.getLogger().error("Failed to create config directory {}: {}",
-                               self.getConfigDir().string(), ec.message());
-        return false;
-    }
-
-    mConfigFile.emplace();
-    if (!mConfigFile->load()) {
-        self.getLogger().warn("Failed to load typed config");
-        return false;
-    }
-    mConfig = mConfigFile->value();
-
-    self.getLogger().info("Loaded {} from {}", self.getName(), self.getModDir().string());
-    return true;
+int64_t positionUs() {
+    int64_t pos = gBasePosUs.load();
+    if (gPlaying.load()) pos += (nowMs() - gBaseTimeMs.load()) * 1000;
+    return std::max<int64_t>(0, pos);
 }
 
-bool ClangeMeMod::enable() {
-    auto &self = getSelf();
-    self.getLogger().debug("Enabling...");
-    if (!mConfig.enabled) {
-        self.getLogger().info("clange_me is disabled by config");
-        return true;
+void submitScreen() {
+    if (!gVisible.load()) {
+        std::vector<pl::modmenu::DrawCommand> empty;
+        pl::modmenu::submitDrawCommands(kModuleId, empty);
+        return;
     }
-    constexpr const char *ModuleId = "levicinema.screen";
-    std::vector<unsigned char> px(320 * 180 * 4);
-    for (int y = 0; y < 180; ++y) {
-        for (int x = 0; x < 320; ++x) {
-            auto i = (y * 320 + x) * 4;
-            px[i] = static_cast<unsigned char>(x * 255 / 319);
-            px[i + 1] = static_cast<unsigned char>(y * 255 / 179);
-            px[i + 2] = 128;
-            px[i + 3] = 255;
-        }
-    }
-    bool imgOk = pl::modmenu::registerImage("levicinema.test", px, 320, 180);
-    bool modOk = pl::modmenu::ModuleBuilder(ModuleId, "Levi Cinema")
-                     .modId(self.getId())
-    .defaultEnabled(true)
-                     .registerModule();pl::modmenu::registerImage("levicinema.test", px, 320, 180);
     pl::modmenu::DrawCommand cmd{};
     cmd.type = pl::modmenu::DrawCommandType::Image;
     cmd.x = 20.0f;
     cmd.y = 20.0f;
     cmd.w = 320.0f;
     cmd.h = 180.0f;
-    cmd.imageId = "levicinema.test";cmd.color = 0xFFFFFFFF;
-    auto submit = [ModuleId, cmd, px] {
-            const pl::modmenu::DrawCommand cmds[] = {cmd};
-    pl::modmenu::submitDrawCommands(ModuleId, cmds);
-    };
-    submit();
-    std::thread([submit] { while (true){
-
-        std::this_thread::sleep_for(std::chrono::milliseconds(100));
-        submit();
-    } }).detach();
-    self.getLogger().info("LeviCinema test: image={} module={}", imgOk, modOk);
-    return true;
-    self.getLogger().info("Config message: {}", mConfig.message);
-    return true;
+    cmd.imageId = kImageId;
+    cmd.color = 0xFFFFFFFF;
+    const pl::modmenu::DrawCommand cmds[] = {cmd};
+    pl::modmenu::submitDrawCommands(kModuleId, cmds);
 }
 
-bool ClangeMeMod::disable() {
-    getSelf().getLogger().debug("Disabling...");
-    // Undo enable-time state here.
-    return true;
+void setPlaying(bool play) {
+    std::lock_guard<std::mutex> lock(gClockMutex);
+    if (play) {
+        gVisible.store(true);
+        if (!gPlaying.load()) {
+            gBaseTimeMs.store(nowMs());
+            gPlaying.store(true);
+        }
+        submitScreen();
+    } else {
+        if (gPlaying.load()) {
+            gBasePosUs.store(positionUs());
+            gPlaying.store(false);
+        }
+    }
 }
 
-bool ClangeMeMod::unload() {
-    getSelf().getLogger().debug("Unloading...");
-    // Release load-time resources here.
-    mConfigFile.reset();
-    return true;
+void turnOff() {
+    setPlaying(false);
+    gVisible.store(false);
+    submitScreen();
 }
 
-} // namespace clange_me
+void seekBy(int64_t seconds) {
+    int64_t target = positionUs() + seconds * 1000000;
+    target = std::max<int64_t>(0, target);
+    int64_t dur = gDurationUs.load();
+    if (dur
