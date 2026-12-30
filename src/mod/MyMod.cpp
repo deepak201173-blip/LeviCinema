@@ -65,7 +65,7 @@ bool ClangeMeMod::enable() {
             px[i + 3] = 255;
         }
     }
-    bool imgOk = true;
+    bool imgOk = pl::modmenu::registerImage("levicinema.test", px, 320, 180);
     bool modOk = pl::modmenu::ModuleBuilder(ModuleId, "Levi Cinema")
                      .modId(self.getId())
     .defaultEnabled(true)
@@ -79,7 +79,7 @@ bool ClangeMeMod::enable() {
     cmd.imageId = "levicinema.test";
     auto submit = [ModuleId, cmd] {
             const pl::modmenu::DrawCommand cmds[] = {cmd};
-    
+    pl::modmenu::submitDrawCommands(ModuleId, cmds);
     };
     submit();
     std::thread([submit] {
